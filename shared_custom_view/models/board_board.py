@@ -7,30 +7,19 @@ class Board(models.AbstractModel):
     _inherit = "board.board"
 
     @api.model
-    def fields_view_get(
-        self, view_id=None, view_type="form", toolbar=False, submenu=False
-    ):
-        """
-        Overrides orm field_view_get.
-        @return: Dictionary of Fields, arch and toolbar.
-        """
-
-        res = super(Board, self).fields_view_get(
-            view_id=view_id, view_type=view_type, toolbar=toolbar, submenu=submenu
+    def get_view(self, view_id=None, view_type="form", **options):
+        """Apply a shared dashboard custom view when the user has no personal one."""
+        res = super().get_view(view_id=view_id, view_type=view_type, **options)
+        if res.get("custom_view_id"):
+            return res
+        shared_custom_view = self.env["ir.ui.view.custom"].sudo().search(
+            [("user_id", "=", False), ("ref_id", "=", view_id)], limit=1
         )
-
-        custom_view = self.env["ir.ui.view.custom"].search(
-            [("user_id", "=", self.env.uid), ("ref_id", "=", view_id)], limit=1
-        )
-        if not custom_view:
-            shared_custom_view = self.env["ir.ui.view.custom"].search(
-                [("user_id", "=", False), ("ref_id", "=", view_id)], limit=1
+        if shared_custom_view:
+            res.update(
+                {
+                    "custom_view_id": shared_custom_view.id,
+                    "arch": self._arch_preprocessing(shared_custom_view.arch),
+                }
             )
-            if shared_custom_view:
-                res.update(
-                    {
-                        "custom_view_id": shared_custom_view.id,
-                        "arch": self._arch_preprocessing(shared_custom_view.arch),
-                    }
-                )
         return res
